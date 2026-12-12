@@ -1,0 +1,26 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", Roboto, sans-serif;
+  background-color: #070c18;
+  background-image:
+    radial-gradient(ellipse 70% 55% at 15% 15%, rgba(29, 78, 216, 0.24), transparent 70%),
+    radial-gradient(ellipse 65% 55% at 88% 20%, rgba(13, 148, 136, 0.24), transparent 70%),
+    radial-gradient(ellipse 60% 50% at 35% 90%, rgba(190, 24, 93, 0.12), transparent 70%);
+  background-attachment: fixed;
+}
+
+pre, code {
+  font-family: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@layer utilities {
+  .macos-glass {
+    @apply rounded-2xl border border-white/10 bg-slate-900/55 backdrop-blur-xl shadow-[0_24px_60px_-15px_rgba(0,0,0,0.65)];
+  }
+  .macos-subcard {
+    @apply rounded-xl border border-white/[0.08] bg-white/[0.04] backdrop-blur-md;
+  }
+}

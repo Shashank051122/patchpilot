@@ -1,0 +1,42 @@
+[
+  {
+    "id": "coupon-100-percent",
+    "title": "100% Coupon Discount Bug",
+    "repo": "examples/sample_coupon_repo",
+    "issue_text": "Discount calculation gives wrong result for 100% coupons.",
+    "difficulty": "easy",
+    "category": "edge-case"
+  },
+  {
+    "id": "upload-filename-spaces",
+    "title": "File Upload Crash on Spaces",
+    "repo": "examples/sample_upload_repo",
+    "issue_text": "When I upload a file with a space in its name, the app crashes.",
+    "difficulty": "easy",
+    "category": "input-sanitization"
+  },
+  {
+    "id": "pagination-off-by-one",
+    "title": "Pagination Off-by-One & Empty List Pages",
+    "repo": "benchmarks/repos/pagination_bug",
+    "issue_text": "paginate(items, page=1, per_page=2) skips the first page and returns 0 total_pages for empty lists.",
+    "difficulty": "medium",
+    "category": "logic-off-by-one"
+  },
+  {
+    "id": "cache-ttl-expiry",
+    "title": "TTL Cache Inverted Expiration Check",
+    "repo": "benchmarks/repos/cache_ttl_bug",
+    "issue_text": "TTLCache.get returns None before expiry and leaks values after TTL elapses.",
+    "difficulty": "medium",
+    "category": "boundary-condition"
+  },
+  {
+    "id": "csv-quoted-commas",
+    "title": "CSV Parser Splits Inside Quoted Fields",
+    "repo": "benchmarks/repos/csv_parser_bug",
+    "issue_text": "parse_csv_line splits on commas inside double-quoted values like \"Doe, Jane\".",
+    "difficulty": "medium",
+    "category": "parsing"
+  }
+]
