@@ -162,3 +162,16 @@ def test_fastapi_run_lifecycle_and_benchmarks(tmp_path: Path) -> None:
         bench = client.get("/api/benchmarks")
         assert bench.status_code == 200
         assert bench.json()["total"] == 5
+
+        bad_url = client.post(
+            "/api/runs",
+            json={
+                "source_type": "github",
+                "issue_url": "https://github.com/octocat/hello-world",
+            },
+        )
+        assert bad_url.status_code == 400
+
+    # Reload RunStore from persisted history file
+    reloaded = RunStore(benchmark_file=tmp_path / "bench.json")
+    assert reloaded.get_run(run_id) is not None

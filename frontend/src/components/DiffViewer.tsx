@@ -85,8 +85,12 @@ export function DiffViewer({ diff }: DiffViewerProps) {
       </div>
 
       {files.map((file, fIdx) => {
-        const beforeLines = file.lines.filter((l) => l.kind === "remove" || l.kind === "context");
-        const afterLines = file.lines.filter((l) => l.kind === "add" || l.kind === "context");
+        const beforeLines = file.lines.filter(
+          (l) => l.kind === "remove" || l.kind === "context" || l.kind === "hunk"
+        );
+        const afterLines = file.lines.filter(
+          (l) => l.kind === "add" || l.kind === "context" || l.kind === "hunk"
+        );
 
         return (
           <div
@@ -128,7 +132,11 @@ export function DiffViewer({ diff }: DiffViewerProps) {
                     <pre
                       key={idx}
                       className={`rounded px-2 py-0.5 font-mono ${
-                        line.kind === "remove" ? "bg-rose-500/15 text-rose-200" : "text-slate-400"
+                        line.kind === "remove"
+                          ? "bg-rose-500/15 text-rose-200"
+                          : line.kind === "hunk"
+                            ? "mt-1 bg-sky-500/10 text-sky-300"
+                            : "text-slate-400"
                       }`}
                     >
                       {line.text || " "}
@@ -143,7 +151,11 @@ export function DiffViewer({ diff }: DiffViewerProps) {
                     <pre
                       key={idx}
                       className={`rounded px-2 py-0.5 font-mono ${
-                        line.kind === "add" ? "bg-emerald-500/15 text-emerald-200" : "text-slate-300"
+                        line.kind === "add"
+                          ? "bg-emerald-500/15 text-emerald-200"
+                          : line.kind === "hunk"
+                            ? "mt-1 bg-sky-500/10 text-sky-300"
+                            : "text-slate-300"
                       }`}
                     >
                       {line.text || " "}

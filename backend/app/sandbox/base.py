@@ -146,10 +146,21 @@ class BaseSandbox(ABC):
         content = target.read_text(encoding="utf-8")
         occurrences = content.count(old_text)
         if occurrences == 0:
-            raise ValueError(f"old_text was not found in {path}.")
-        if occurrences > 1:
             raise ValueError(
-                f"old_text matched {occurrences} times in {path}; provide a more specific snippet."
+                f"old_text was not found in {path}. Re-read the exact lines with read_file before editing."
+            )
+        if occurrences > 1:
+            match_lines: list[int] = []
+            search_from = 0
+            while len(match_lines) < 5:
+                idx = content.find(old_text, search_from)
+                if idx == -1:
+                    break
+                match_lines.append(content[:idx].count("\n") + 1)
+                search_from = idx + len(old_text)
+            raise ValueError(
+                f"old_text matched {occurrences} times in {path} (around lines {match_lines}); "
+                "include surrounding context lines so old_text matches only once."
             )
 
         updated = content.replace(old_text, new_text, 1)

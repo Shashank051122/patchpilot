@@ -21,6 +21,18 @@ const DEFAULT_PROVIDERS: ProviderStatus[] = [
   { name: "gemini", ready: false, model: "gemini-3.8-flash", detail: "off" },
 ];
 
+async function extractErrorMessage(resp: Response, fallback: string): Promise<string> {
+  try {
+    const raw = await resp.text();
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    if (typeof parsed?.detail === "string") return parsed.detail;
+    return raw;
+  } catch {
+    return fallback;
+  }
+}
+
 export function App() {
   const [section, setSection] = useState<NavSection>("solver");
   const [resultsTab, setResultsTab] = useState<"history" | "benchmarks">("history");
@@ -43,6 +55,16 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
 
   const eventSourceRef = useRef<EventSource | null>(null);
+  const pollTimerRef = useRef<number | null>(null);
+
+  const stopLiveListeners = useCallback(() => {
+    eventSourceRef.current?.close();
+    eventSourceRef.current = null;
+    if (pollTimerRef.current !== null) {
+      window.clearInterval(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+  }, []);
 
   const refreshHealth = useCallback(async () => {
     try {
@@ -52,6 +74,29 @@ export function App() {
       // Backend might not be reachable yet.
     }
   }, []);
+
+  const syncRunSnapshot = useCallback(
+    async (runId: string) => {
+      try {
+        const [runRes, listRes] = await Promise.all([
+          fetch(`/api/runs/${runId}`),
+          fetch("/api/runs"),
+        ]);
+        if (runRes.ok) {
+          const updated: RunRecord = await runRes.json();
+          setActiveRun(updated);
+          setLiveEvents(updated.events);
+          if (updated.status === "completed" || updated.status === "failed") {
+            stopLiveListeners();
+          }
+        }
+        if (listRes.ok) setRuns(await listRes.json());
+      } catch {
+        // Ignore transient network errors during poll.
+      }
+    },
+    [stopLiveListeners]
+  );
 
   useEffect(() => {
     void (async () => {
@@ -74,48 +119,51 @@ export function App() {
     })();
 
     return () => {
-      eventSourceRef.current?.close();
+      stopLiveListeners();
     };
-  }, []);
+  }, [stopLiveListeners]);
 
   function subscribeToRun(runId: string) {
-    eventSourceRef.current?.close();
+    stopLiveListeners();
+
     const es = new EventSource(`/api/runs/${runId}/events`);
     eventSourceRef.current = es;
 
     es.onmessage = (msg) => {
       try {
         const evt: AgentEvent = JSON.parse(msg.data);
-        setLiveEvents((prev) => [...prev, evt]);
+        setLiveEvents((prev) => {
+          const duplicate = prev.some(
+            (e) => e.step === evt.step && e.type === evt.type && e.timestamp === evt.timestamp
+          );
+          return duplicate ? prev : [...prev, evt];
+        });
       } catch {
         // Ignore malformed frame.
       }
     };
 
-    es.addEventListener("end", async () => {
-      es.close();
-      const [runRes, listRes] = await Promise.all([
-        fetch(`/api/runs/${runId}`),
-        fetch("/api/runs"),
-      ]);
-      if (runRes.ok) {
-        const updated: RunRecord = await runRes.json();
-        setActiveRun(updated);
-        setLiveEvents(updated.events);
-      }
-      if (listRes.ok) setRuns(await listRes.json());
+    es.addEventListener("end", () => {
+      void syncRunSnapshot(runId);
     });
 
     es.onerror = () => {
       es.close();
+      eventSourceRef.current = null;
+      void syncRunSnapshot(runId);
     };
+
+    // Fallback poll ensures the UI never stalls if SSE is buffered by a proxy (e.g. Render).
+    pollTimerRef.current = window.setInterval(() => {
+      void syncRunSnapshot(runId);
+    }, 2500);
   }
 
   async function handleStartRun(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     if (sourceType === "github" && !issueUrl.trim()) {
-      setError("Paste a GitHub issue URL (for example: https://github.com/pallets/click/issues/3130).");
+      setError("Paste a GitHub issue URL (for example: https://github.com/owner/repo/issues/1).");
       return;
     }
 
@@ -136,8 +184,7 @@ export function App() {
         }),
       });
       if (!resp.ok) {
-        const detail = await resp.text();
-        throw new Error(detail || `Failed to start run (${resp.status})`);
+        throw new Error(await extractErrorMessage(resp, `Failed to start run (${resp.status})`));
       }
       const created: RunRecord = await resp.json();
       setActiveRun(created);
@@ -152,12 +199,16 @@ export function App() {
   }
 
   async function handleSelectRun(runId: string) {
+    stopLiveListeners();
     const res = await fetch(`/api/runs/${runId}`);
     if (res.ok) {
       const full: RunRecord = await res.json();
       setActiveRun(full);
       setLiveEvents(full.events);
       setSection("pipeline");
+      if (full.status === "queued" || full.status === "running") {
+        subscribeToRun(full.id);
+      }
     }
   }
 
@@ -208,8 +259,8 @@ export function App() {
               <div className="macos-glass border-fuchsia-400/30 bg-fuchsia-500/10 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-sm font-semibold text-fuchsia-200">
-                    <GitPullRequest className="h-4 w-4" />
-                    <span>{activeRun.pr.title}</span>
+                    <GitPullRequest className="h-4 w-4 shrink-0" />
+                    <span className="break-words">{activeRun.pr.title}</span>
                   </div>
                   <a
                     href={activeRun.pr.url}
@@ -221,7 +272,7 @@ export function App() {
                     <ExternalLink className="h-3 w-3" />
                   </a>
                 </div>
-                <p className="mt-1.5 text-xs text-fuchsia-200/80">
+                <p className="mt-1.5 break-words text-xs text-fuchsia-200/80">
                   Branch <span className="font-mono">{activeRun.pr.branch}</span> •{" "}
                   {activeRun.pr.message}
                 </p>
@@ -238,13 +289,13 @@ export function App() {
               >
                 <div className="flex items-center gap-2 text-sm font-semibold text-white">
                   {activeRun.success ? (
-                    <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
                   ) : (
-                    <Sparkles className="h-4 w-4 text-rose-400" />
+                    <Sparkles className="h-4 w-4 shrink-0 text-rose-400" />
                   )}
                   <span>{activeRun.success ? "Fix Verified in Sandbox" : "Run Result"}</span>
                 </div>
-                <p className="mt-1.5 text-xs leading-relaxed text-slate-200">
+                <p className="mt-1.5 break-words text-xs leading-relaxed text-slate-200">
                   {activeRun.summary}
                 </p>
               </div>
@@ -252,9 +303,9 @@ export function App() {
 
             <div className="macos-glass p-5">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                <div>
+                <div className="min-w-0">
                   <h2 className="text-sm font-semibold text-white">Agent Steps</h2>
-                  <p className="text-xs text-slate-400">
+                  <p className="break-words text-xs text-slate-400">
                     {activeRun ? activeRun.title : "No active run selected"}
                   </p>
                 </div>

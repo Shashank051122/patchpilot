@@ -20,7 +20,7 @@ from app.api.models import CreateRunRequest, ProviderStatus, RunRecord, SampleSc
 from app.api.store import PROJECT_ROOT, RunStore
 from app.benchmark.runner import BenchmarkReport, load_benchmark_tasks, run_benchmark
 from app.config import Settings, get_settings
-from app.github.client import GitHubClient, GitHubIssueData
+from app.github.client import GitHubClient, GitHubIssueData, parse_issue_url
 from app.llm.router import LLMRouter
 from app.rag.qdrant_index import QdrantCodeIndex
 from app.sandbox.factory import create_sandbox
@@ -243,6 +243,7 @@ def create_app(
                         diff=result.diff,
                         base_branch=issue_meta.default_branch,
                         create_remote_pr=req.create_pr,
+                        run_id=run_id,
                     )
                 else:
                     pr_result = await gh_client.create_pull_request(
@@ -254,6 +255,7 @@ def create_app(
                         summary=result.summary,
                         diff=result.diff,
                         create_remote_pr=False,
+                        run_id=run_id,
                     )
                 record.pr = pr_result
                 await run_store.append_event(
@@ -304,9 +306,13 @@ def create_app(
         elif req.source_type == "github":
             if not req.issue_url:
                 raise HTTPException(status_code=400, detail="issue_url is required for github runs")
-            title = f"GitHub Issue #{req.issue_url.rsplit('/', 1)[-1]}"
+            try:
+                ref = parse_issue_url(req.issue_url)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            title = f"{ref.owner}/{ref.repo} #{ref.issue_number}"
             issue_text = req.issue_url
-            repo_label = "github"
+            repo_label = f"{ref.owner}/{ref.repo}"
         else:
             if not req.repo_path or not req.issue_text:
                 raise HTTPException(status_code=400, detail="repo_path and issue_text are required")

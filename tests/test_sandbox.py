@@ -75,3 +75,20 @@ async def test_create_sandbox_auto_falls_back_to_local(monkeypatch: pytest.Monke
         assert isinstance(sandbox, LocalSandbox)
     finally:
         await sandbox.cleanup()
+
+
+async def test_local_sandbox_adds_src_to_pythonpath(tmp_path: Path) -> None:
+    repo = tmp_path / "src_repo"
+    (repo / "src" / "mypkg").mkdir(parents=True)
+    (repo / "src" / "mypkg" / "__init__.py").write_text("VALUE = 42\n", encoding="utf-8")
+    (repo / "tests").mkdir()
+    (repo / "tests" / "test_pkg.py").write_text(
+        "from mypkg import VALUE\n\ndef test_val():\n    assert VALUE == 42\n",
+        encoding="utf-8",
+    )
+    sandbox = LocalSandbox(repo)
+    try:
+        res = await sandbox.run_command("pytest -q")
+        assert res.exit_code == 0
+    finally:
+        await sandbox.cleanup()

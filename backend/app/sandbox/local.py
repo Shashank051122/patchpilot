@@ -21,7 +21,11 @@ class LocalSandbox(BaseSandbox):
         effective_timeout = timeout or self.timeout_seconds
         env = os.environ.copy()
         env["PYTHONDONTWRITEBYTECODE"] = "1"
-        env["PYTHONPATH"] = str(self.workspace_path)
+        python_paths = [str(self.workspace_path)]
+        src_dir = self.workspace_path / "src"
+        if src_dir.is_dir():
+            python_paths.insert(0, str(src_dir))
+        env["PYTHONPATH"] = os.pathsep.join(python_paths)
 
         # Ensure `pytest` resolves using the active Python interpreter when needed.
         normalized = command.strip()

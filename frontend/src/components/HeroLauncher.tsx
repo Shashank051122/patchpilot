@@ -85,9 +85,10 @@ export function HeroLauncher({
         </div>
 
         <p className="text-xs leading-relaxed text-slate-400">
-          Runs locally with <span className="text-slate-200">Ollama</span> first, and automatically
-          falls back to <span className="text-slate-200">Groq</span> or{" "}
-          <span className="text-slate-200">Gemini</span> if unavailable.
+          Tries <span className="text-slate-200">Ollama</span> locally first, and falls back to{" "}
+          <span className="text-slate-200">Groq</span> or{" "}
+          <span className="text-slate-200">Gemini</span> automatically. Use{" "}
+          <span className="text-slate-200">Gemini First</span> for complex multi-file bugs.
         </p>
       </div>
 

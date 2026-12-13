@@ -1,4 +1,4 @@
-import { CheckCircle2, Circle, Loader2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, Circle, Loader2 } from "lucide-react";
 import type { AgentEvent } from "../types";
 
 interface StageBarProps {
@@ -38,6 +38,7 @@ function computeActiveStage(events: AgentEvent[], status: string): number {
 export function StageBar({ events, status }: StageBarProps) {
   const current = computeActiveStage(events, status);
   const isRunning = status === "running" || status === "queued";
+  const isFailed = status === "failed";
 
   return (
     <div className="macos-glass p-4">
@@ -45,19 +46,24 @@ export function StageBar({ events, status }: StageBarProps) {
         {STAGES.map((stage, idx) => {
           const done = current > idx || (status === "completed" && current >= idx);
           const active = isRunning && current === idx;
+          const failedHere = isFailed && current === idx;
           return (
             <div
               key={stage.key}
               className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-xs font-medium transition ${
                 done
                   ? "border-emerald-400/30 bg-emerald-500/10 text-emerald-200"
-                  : active
-                    ? "border-sky-400/40 bg-sky-500/15 text-sky-200"
-                    : "border-white/[0.06] bg-white/[0.02] text-slate-400"
+                  : failedHere
+                    ? "border-rose-400/35 bg-rose-500/15 text-rose-200"
+                    : active
+                      ? "border-sky-400/40 bg-sky-500/15 text-sky-200"
+                      : "border-white/[0.06] bg-white/[0.02] text-slate-400"
               }`}
             >
               {done ? (
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+              ) : failedHere ? (
+                <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" />
               ) : active ? (
                 <Loader2 className="h-4 w-4 shrink-0 animate-spin text-sky-400" />
               ) : (

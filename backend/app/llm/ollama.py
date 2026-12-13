@@ -128,8 +128,9 @@ class OllamaProvider(LLMProvider):
             body["tools"] = self._serialize_tools(tools)
 
         chat_url = f"{self.base_url}/api/chat"
+        timeout_cfg = httpx.Timeout(connect=3.0, read=self.timeout_seconds, write=30.0, pool=5.0)
         try:
-            async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
+            async with httpx.AsyncClient(timeout=timeout_cfg) as client:
                 response = await client.post(chat_url, json=body)
                 if response.status_code == 404:
                     alt_model = await self._discover_installed_model(client, self.model)

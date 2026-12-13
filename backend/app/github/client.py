@@ -106,18 +106,28 @@ class GitHubClient:
         )
 
     async def clone_repo(self, clone_url: str, dest_dir: Path) -> Path:
+        effective_url = clone_url
+        if self.token and clone_url.startswith("https://github.com/"):
+            effective_url = clone_url.replace(
+                "https://github.com/",
+                f"https://x-access-token:{self.token}@github.com/",
+                1,
+            )
         proc = await asyncio.create_subprocess_exec(
             "git",
             "clone",
             "--depth=1",
-            clone_url,
+            effective_url,
             str(dest_dir),
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
         _, stderr = await asyncio.wait_for(proc.communicate(), timeout=120)
         if proc.returncode != 0:
-            raise RuntimeError(f"git clone failed: {stderr.decode('utf-8', errors='replace')}")
+            err_text = stderr.decode("utf-8", errors="replace")
+            if self.token:
+                err_text = err_text.replace(self.token, "***")
+            raise RuntimeError(f"git clone failed: {err_text}")
         return dest_dir
 
     async def _run_git(self, cwd: Path, *args: str) -> str:
@@ -130,9 +140,10 @@ class GitHubClient:
         )
         stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=60)
         if proc.returncode != 0:
-            raise RuntimeError(
-                f"git {' '.join(args)} failed: {stderr.decode('utf-8', errors='replace')}"
-            )
+            err_text = stderr.decode("utf-8", errors="replace")
+            if self.token:
+                err_text = err_text.replace(self.token, "***")
+            raise RuntimeError(f"git {' '.join(args)} failed: {err_text}")
         return stdout.decode("utf-8", errors="replace").strip()
 
     async def create_pull_request(
@@ -147,8 +158,10 @@ class GitHubClient:
         diff: str,
         base_branch: str = "main",
         create_remote_pr: bool = False,
+        run_id: str = "",
     ) -> PullRequestResult:
-        branch = f"ai-fix/issue-{issue_number}"
+        suffix = f"-{run_id[:6]}" if run_id else ""
+        branch = f"ai-fix/issue-{issue_number}{suffix}"
         pr_title = f"Fix #{issue_number}: {issue_title[:65]}"
         pr_body = (
             f"### Automated Fix for #{issue_number}\n\n"

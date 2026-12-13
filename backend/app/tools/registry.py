@@ -165,15 +165,19 @@ class ToolRegistry:
         try:
             if name == "list_files":
                 directory = str(arguments.get("directory") or ".")
-                files = self.sandbox.list_files(directory=directory)
-                return ToolExecutionResult(
-                    output="\n".join(files) if files else "(no files found)"
-                )
+                files = self.sandbox.list_files(directory=directory, max_files=500)
+                if not files:
+                    return ToolExecutionResult(output="(no files found)")
+                shown = files[:120]
+                text = "\n".join(shown)
+                if len(files) > 120:
+                    text += f"\n... ({len(files) - 120} more files; pass `directory` to narrow)"
+                return ToolExecutionResult(output=text)
 
             if name == "search_code":
                 query = str(arguments.get("query") or "")
                 directory = str(arguments.get("directory") or ".")
-                matches = self.sandbox.search_code(query=query, directory=directory)
+                matches = self.sandbox.search_code(query=query, directory=directory, max_results=25)
                 return ToolExecutionResult(
                     output="\n".join(matches) if matches else f"No matches found for '{query}'."
                 )
@@ -218,13 +222,20 @@ class ToolRegistry:
                 test_command = str(arguments.get("test_command") or "pytest -q")
                 result = await self.sandbox.run_command(test_command)
                 passed = result.exit_code == 0 and not result.timed_out
-                payload = {
+                no_tests = result.exit_code == 5
+                payload: dict[str, Any] = {
                     "passed": passed,
                     "exit_code": result.exit_code,
                     "timed_out": result.timed_out,
-                    "stdout": result.stdout[-4000:],
-                    "stderr": result.stderr[-2000:],
+                    "stdout": result.stdout[-2500:],
+                    "stderr": result.stderr[-1000:],
                 }
+                if no_tests:
+                    payload["no_tests_found"] = True
+                    payload["hint"] = (
+                        "pytest collected 0 tests (exit code 5). Try `python -m unittest discover` "
+                        "or verify syntax with `python -m py_compile <file>`."
+                    )
                 return ToolExecutionResult(
                     output=json.dumps(payload, indent=2),
                     is_error=not passed,

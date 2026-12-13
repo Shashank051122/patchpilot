@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: patchpilot
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: LLM_PROVIDER_ORDER
+        value: groq,gemini,ollama
+      - key: OLLAMA_BASE_URL
+        value: ""
+      - key: SANDBOX_MODE
+        value: local
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GITHUB_TOKEN
+        sync: false
