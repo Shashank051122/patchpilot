@@ -50,14 +50,6 @@ export interface RunRecord {
   completed_at: string | null;
 }
 
-export interface SampleScenario {
-  id: string;
-  title: string;
-  repo_path: string;
-  issue_text: string;
-  description: string;
-}
-
 export interface ProviderStatus {
   name: string;
   ready: boolean;

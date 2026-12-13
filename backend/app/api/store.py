@@ -6,29 +6,12 @@ from pathlib import Path
 from typing import AsyncGenerator
 
 from app.agent.events import AgentEvent
-from app.api.models import RunRecord, SampleScenario
+from app.api.models import RunRecord
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 DATA_DIR = PROJECT_ROOT / "data"
 BENCHMARK_FILE = DATA_DIR / "benchmark_results.json"
 RUNS_HISTORY_FILE = DATA_DIR / "runs_history.json"
-
-BUILTIN_SAMPLES: list[SampleScenario] = [
-    SampleScenario(
-        id="coupon-100-percent",
-        title="100% Coupon Discount Bug",
-        repo_path=str(PROJECT_ROOT / "examples" / "sample_coupon_repo"),
-        issue_text="Discount calculation gives wrong result for 100% coupons.",
-        description="100% coupons return the original price unchanged instead of 0.0, and >100% fails to raise ValueError.",
-    ),
-    SampleScenario(
-        id="upload-filename-spaces",
-        title="File Upload Crash on Spaces",
-        repo_path=str(PROJECT_ROOT / "examples" / "sample_upload_repo"),
-        issue_text="When I upload a file with a space in its name, the app crashes.",
-        description="build_storage_key raises ValueError when a filename contains spaces instead of sanitizing them.",
-    ),
-]
 
 
 class RunStore:
@@ -72,15 +55,6 @@ class RunStore:
             self.history_file.write_text(json.dumps(payload, indent=2), encoding="utf-8")
         except OSError:
             pass
-
-    def list_samples(self) -> list[SampleScenario]:
-        return BUILTIN_SAMPLES
-
-    def get_sample(self, sample_id: str) -> SampleScenario | None:
-        for sample in BUILTIN_SAMPLES:
-            if sample.id == sample_id:
-                return sample
-        return None
 
     def create_run(self, record: RunRecord) -> RunRecord:
         self._runs[record.id] = record

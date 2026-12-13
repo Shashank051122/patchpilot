@@ -1,12 +1,7 @@
-import { Bug, Github, Loader2, Play, Sparkles } from "lucide-react";
-import type { RunRecord, SampleScenario } from "../types";
+import { Github, Loader2, Play, Sparkles } from "lucide-react";
+import type { RunRecord } from "../types";
 
 interface HeroLauncherProps {
-  samples: SampleScenario[];
-  sourceType: "github" | "sample";
-  onChangeSourceType: (v: "github" | "sample") => void;
-  selectedSampleId: string;
-  onChangeSampleId: (id: string) => void;
   issueUrl: string;
   onChangeIssueUrl: (url: string) => void;
   preferredProvider: "auto" | "ollama" | "groq" | "gemini";
@@ -24,11 +19,6 @@ interface HeroLauncherProps {
 }
 
 export function HeroLauncher({
-  samples,
-  sourceType,
-  onChangeSourceType,
-  selectedSampleId,
-  onChangeSampleId,
   issueUrl,
   onChangeIssueUrl,
   preferredProvider,
@@ -44,7 +34,6 @@ export function HeroLauncher({
   error,
   onSubmit,
 }: HeroLauncherProps) {
-  const currentSample = samples.find((s) => s.id === selectedSampleId);
   const badgeText =
     activeRun?.status === "running" || activeRun?.status === "queued"
       ? "Running"
@@ -68,8 +57,8 @@ export function HeroLauncher({
         </h1>
 
         <p className="max-w-xl text-base leading-relaxed text-slate-300">
-          Paste a GitHub issue link or choose a sample bug. Watch the agent index your repo in
-          Qdrant, edit code inside an isolated sandbox, verify tests, and prepare a pull request.
+          Paste any GitHub issue URL. Watch the agent clone the repository, index code in Qdrant,
+          edit fixes inside an isolated sandbox, verify tests, and open a pull request.
         </p>
 
         <div className="flex flex-wrap gap-2.5 text-xs font-medium text-slate-200">
@@ -118,86 +107,29 @@ export function HeroLauncher({
             </span>
           </div>
 
-          {/* Source Switch */}
-          <div className="grid grid-cols-2 rounded-xl border border-white/10 bg-slate-950/60 p-1 text-xs">
-            <button
-              type="button"
-              onClick={() => onChangeSourceType("github")}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 font-medium transition ${
-                sourceType === "github"
-                  ? "bg-white/10 text-white shadow"
-                  : "text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              <Github className="h-3.5 w-3.5" /> GitHub Issue Link
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeSourceType("sample")}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 font-medium transition ${
-                sourceType === "sample"
-                  ? "bg-white/10 text-white shadow"
-                  : "text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              <Bug className="h-3.5 w-3.5" /> Sample Bug Repo
-            </button>
-          </div>
-
-          {/* Dropzone-style Input Area */}
+          {/* GitHub Issue Input */}
           <div className="rounded-xl border border-dashed border-white/15 bg-slate-950/45 p-4">
-            {sourceType === "github" ? (
-              <div className="space-y-2.5">
-                <label className="block text-xs font-medium text-slate-300">
-                  Paste any public Python GitHub issue URL
-                </label>
-                <input
-                  type="url"
-                  value={issueUrl}
-                  onChange={(e) => onChangeIssueUrl(e.target.value)}
-                  placeholder="https://github.com/pallets/click/issues/3130"
-                  className="w-full rounded-xl border border-white/10 bg-slate-900/80 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
-                />
-                <div className="flex items-center justify-between text-[11px] text-slate-400">
-                  <span>Clones repo into sandbox &amp; searches code automatically</span>
-                  <button
-                    type="button"
-                    onClick={() => onChangeIssueUrl("https://github.com/pallets/click/issues/3130")}
-                    className="font-medium text-sky-400 hover:text-sky-300"
-                  >
-                    Use example
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-2.5">
-                <label className="block text-xs font-medium text-slate-300">
-                  Select a local buggy project
-                </label>
-                <select
-                  value={selectedSampleId}
-                  onChange={(e) => onChangeSampleId(e.target.value)}
-                  className="w-full rounded-xl border border-white/10 bg-slate-900/80 px-3 py-2.5 text-sm text-white focus:border-sky-400 focus:outline-none"
-                >
-                  {samples.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.title}
-                    </option>
-                  ))}
-                </select>
-                {currentSample && (
-                  <div className="rounded-lg border border-white/[0.06] bg-white/[0.03] p-2.5 text-xs">
-                    <div className="font-medium text-sky-300">
-                      Issue: &ldquo;{currentSample.issue_text}&rdquo;
-                    </div>
-                    <div className="mt-1 text-slate-400">{currentSample.description}</div>
-                  </div>
-                )}
-              </div>
-            )}
+            <div className="space-y-2.5">
+              <label className="flex items-center gap-2 text-xs font-medium text-slate-200">
+                <Github className="h-4 w-4 text-sky-400" />
+                <span>GitHub Issue URL</span>
+              </label>
+              <input
+                type="url"
+                required
+                value={issueUrl}
+                onChange={(e) => onChangeIssueUrl(e.target.value)}
+                placeholder="https://github.com/owner/repo/issues/1"
+                className="w-full rounded-xl border border-white/10 bg-slate-900/80 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+              />
+              <p className="text-[11px] text-slate-400">
+                Clones the repository into an isolated sandbox, fixes the issue, runs tests, and
+                prepares a pull request.
+              </p>
+            </div>
           </div>
 
-          {/* Clean Provider & Sandbox Controls */}
+          {/* Provider & Sandbox Controls */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-[11px] font-medium text-slate-400">

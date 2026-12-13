@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.agent.events import AgentEvent
 from app.agent.loop import AgentLoop
-from app.api.models import CreateRunRequest, ProviderStatus, RunRecord, SampleScenario
+from app.api.models import CreateRunRequest, ProviderStatus, RunRecord
 from app.api.store import PROJECT_ROOT, RunStore
 from app.benchmark.runner import BenchmarkReport, load_benchmark_tasks, run_benchmark
 from app.config import Settings, get_settings
@@ -103,10 +103,6 @@ def create_app(
             "sandbox_mode": app_settings.sandbox_mode,
         }
 
-    @app.get("/api/samples", response_model=list[SampleScenario])
-    async def list_samples() -> list[SampleScenario]:
-        return run_store.list_samples()
-
     @app.get("/api/runs", response_model=list[RunRecord])
     async def list_runs() -> list[RunRecord]:
         return run_store.list_runs()
@@ -151,14 +147,7 @@ def create_app(
             gh_client = GitHubClient(token=app_settings.github_token)
             issue_meta: GitHubIssueData | None = None
 
-            if req.source_type == "sample":
-                sample = run_store.get_sample(req.sample_id or "coupon-100-percent")
-                if sample is None:
-                    raise ValueError(f"Unknown sample scenario: {req.sample_id}")
-                repo_dir = Path(sample.repo_path)
-                issue_prompt = req.issue_text or sample.issue_text
-
-            elif req.source_type == "local":
+            if req.source_type == "local":
                 if not req.repo_path or not req.issue_text:
                     raise ValueError("repo_path and issue_text are required for local runs.")
                 repo_dir = Path(req.repo_path).resolve()
@@ -296,14 +285,7 @@ def create_app(
     async def start_run(req: CreateRunRequest) -> RunRecord:
         run_id = uuid.uuid4().hex[:12]
 
-        if req.source_type == "sample":
-            sample = run_store.get_sample(req.sample_id or "coupon-100-percent")
-            if sample is None:
-                raise HTTPException(status_code=400, detail=f"Unknown sample_id: {req.sample_id}")
-            title = sample.title
-            issue_text = req.issue_text or sample.issue_text
-            repo_label = Path(sample.repo_path).name
-        elif req.source_type == "github":
+        if req.source_type == "github":
             if not req.issue_url:
                 raise HTTPException(status_code=400, detail="issue_url is required for github runs")
             try:

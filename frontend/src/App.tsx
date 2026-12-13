@@ -7,13 +7,7 @@ import { HistoryPanel } from "./components/HistoryPanel";
 import { Navbar, type NavSection } from "./components/Navbar";
 import { StageBar } from "./components/StageBar";
 import { Timeline } from "./components/Timeline";
-import type {
-  AgentEvent,
-  HealthInfo,
-  ProviderStatus,
-  RunRecord,
-  SampleScenario,
-} from "./types";
+import type { AgentEvent, HealthInfo, ProviderStatus, RunRecord } from "./types";
 
 const DEFAULT_PROVIDERS: ProviderStatus[] = [
   { name: "ollama", ready: false, model: "qwen2.5-coder:7b", detail: "off" },
@@ -37,13 +31,10 @@ export function App() {
   const [section, setSection] = useState<NavSection>("solver");
   const [resultsTab, setResultsTab] = useState<"history" | "benchmarks">("history");
   const [health, setHealth] = useState<HealthInfo | null>(null);
-  const [samples, setSamples] = useState<SampleScenario[]>([]);
   const [runs, setRuns] = useState<RunRecord[]>([]);
   const [activeRun, setActiveRun] = useState<RunRecord | null>(null);
   const [liveEvents, setLiveEvents] = useState<AgentEvent[]>([]);
 
-  const [sourceType, setSourceType] = useState<"github" | "sample">("github");
-  const [selectedSampleId, setSelectedSampleId] = useState("coupon-100-percent");
   const [issueUrl, setIssueUrl] = useState("");
   const [preferredProvider, setPreferredProvider] = useState<
     "auto" | "ollama" | "groq" | "gemini"
@@ -101,17 +92,11 @@ export function App() {
   useEffect(() => {
     void (async () => {
       try {
-        const [healthRes, samplesRes, runsRes] = await Promise.all([
+        const [healthRes, runsRes] = await Promise.all([
           fetch("/api/health"),
-          fetch("/api/samples"),
           fetch("/api/runs"),
         ]);
         if (healthRes.ok) setHealth(await healthRes.json());
-        if (samplesRes.ok) {
-          const sampleData: SampleScenario[] = await samplesRes.json();
-          setSamples(sampleData);
-          if (sampleData.length > 0) setSelectedSampleId(sampleData[0].id);
-        }
         if (runsRes.ok) setRuns(await runsRes.json());
       } catch {
         // Backend may still be booting.
@@ -153,7 +138,6 @@ export function App() {
       void syncRunSnapshot(runId);
     };
 
-    // Fallback poll ensures the UI never stalls if SSE is buffered by a proxy (e.g. Render).
     pollTimerRef.current = window.setInterval(() => {
       void syncRunSnapshot(runId);
     }, 2500);
@@ -162,7 +146,7 @@ export function App() {
   async function handleStartRun(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (sourceType === "github" && !issueUrl.trim()) {
+    if (!issueUrl.trim()) {
       setError("Paste a GitHub issue URL (for example: https://github.com/owner/repo/issues/1).");
       return;
     }
@@ -174,9 +158,8 @@ export function App() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          source_type: sourceType,
-          sample_id: sourceType === "sample" ? selectedSampleId : null,
-          issue_url: sourceType === "github" ? issueUrl.trim() : null,
+          source_type: "github",
+          issue_url: issueUrl.trim(),
           preferred_provider: preferredProvider,
           sandbox_mode: sandboxMode,
           use_rag: useRag,
@@ -227,11 +210,6 @@ export function App() {
         {section === "solver" && (
           <>
             <HeroLauncher
-              samples={samples}
-              sourceType={sourceType}
-              onChangeSourceType={setSourceType}
-              selectedSampleId={selectedSampleId}
-              onChangeSampleId={setSelectedSampleId}
               issueUrl={issueUrl}
               onChangeIssueUrl={setIssueUrl}
               preferredProvider={preferredProvider}

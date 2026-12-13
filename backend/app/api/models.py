@@ -10,8 +10,7 @@ from app.github.client import PullRequestResult
 
 
 class CreateRunRequest(BaseModel):
-    source_type: Literal["github", "sample", "local"] = "github"
-    sample_id: str | None = "coupon-100-percent"
+    source_type: Literal["github", "local"] = "github"
     issue_url: str | None = None
     repo_path: str | None = None
     issue_text: str | None = None
@@ -20,14 +19,6 @@ class CreateRunRequest(BaseModel):
     create_pr: bool = False
     use_rag: bool = True
     max_steps: int = Field(default=15, ge=1, le=50)
-
-
-class SampleScenario(BaseModel):
-    id: str
-    title: str
-    repo_path: str
-    issue_text: str
-    description: str
 
 
 class ProviderStatus(BaseModel):

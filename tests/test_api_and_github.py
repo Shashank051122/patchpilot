@@ -125,15 +125,13 @@ def test_fastapi_run_lifecycle_and_benchmarks(tmp_path: Path) -> None:
         assert payload["app_name"] == "PatchPilot"
         assert [p["name"] for p in payload["providers"]] == ["ollama", "groq", "gemini"]
 
-        samples = client.get("/api/samples")
-        assert samples.status_code == 200
-        assert len(samples.json()) >= 2
-
+        sample_repo = Path(__file__).resolve().parent.parent / "examples" / "sample_coupon_repo"
         created = client.post(
             "/api/runs",
             json={
-                "source_type": "sample",
-                "sample_id": "coupon-100-percent",
+                "source_type": "local",
+                "repo_path": str(sample_repo),
+                "issue_text": "Discount calculation gives wrong result for 100% coupons.",
                 "preferred_provider": "ollama",
                 "sandbox_mode": "local",
                 "use_rag": True,
