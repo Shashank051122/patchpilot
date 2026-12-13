@@ -14,6 +14,7 @@ class CreateRunRequest(BaseModel):
     issue_url: str | None = None
     repo_path: str | None = None
     issue_text: str | None = None
+    github_token: str | None = None
     preferred_provider: Literal["auto", "ollama", "groq", "gemini"] = "auto"
     sandbox_mode: Literal["auto", "docker", "local"] = "auto"
     create_pr: bool = False

@@ -142,9 +142,10 @@ def create_app(
         record.status = "running"
         clone_temp_dir: Path | None = None
         sandbox = None
+        effective_token = (req.github_token or app_settings.github_token or "").strip()
 
         try:
-            gh_client = GitHubClient(token=app_settings.github_token)
+            gh_client = GitHubClient(token=effective_token)
             issue_meta: GitHubIssueData | None = None
 
             if req.source_type == "local":
@@ -261,9 +262,12 @@ def create_app(
             record.status = "completed" if result.success else "failed"
             record.completed_at = datetime.now(timezone.utc)
         except Exception as exc:  # noqa: BLE001
+            err_msg = str(exc)
+            if effective_token:
+                err_msg = err_msg.replace(effective_token, "***")
             record.status = "failed"
-            record.error = str(exc)
-            record.summary = str(exc)
+            record.error = err_msg
+            record.summary = err_msg
             record.completed_at = datetime.now(timezone.utc)
             await run_store.append_event(
                 run_id,
@@ -271,7 +275,7 @@ def create_app(
                     step=0,
                     type="failed",
                     title="Run failed",
-                    detail=str(exc),
+                    detail=err_msg,
                 ),
             )
         finally:
@@ -295,6 +299,11 @@ def create_app(
             title = f"{ref.owner}/{ref.repo} #{ref.issue_number}"
             issue_text = req.issue_url
             repo_label = f"{ref.owner}/{ref.repo}"
+            if req.create_pr and not (req.github_token or app_settings.github_token or "").strip():
+                raise HTTPException(
+                    status_code=400,
+                    detail="Enter your GitHub Personal Access Token to open a real Pull Request.",
+                )
         else:
             if not req.repo_path or not req.issue_text:
                 raise HTTPException(status_code=400, detail="repo_path and issue_text are required")

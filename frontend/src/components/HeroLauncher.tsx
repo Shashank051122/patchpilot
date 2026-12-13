@@ -4,6 +4,8 @@ import type { RunRecord } from "../types";
 interface HeroLauncherProps {
   issueUrl: string;
   onChangeIssueUrl: (url: string) => void;
+  githubToken: string;
+  onChangeGithubToken: (token: string) => void;
   preferredProvider: "auto" | "ollama" | "groq" | "gemini";
   onChangePreferredProvider: (p: "auto" | "ollama" | "groq" | "gemini") => void;
   sandboxMode: "auto" | "local" | "docker";
@@ -21,6 +23,8 @@ interface HeroLauncherProps {
 export function HeroLauncher({
   issueUrl,
   onChangeIssueUrl,
+  githubToken,
+  onChangeGithubToken,
   preferredProvider,
   onChangePreferredProvider,
   sandboxMode,
@@ -188,6 +192,22 @@ export function HeroLauncher({
               <span>Open real GitHub PR</span>
             </label>
           </div>
+
+          {createPr && (
+            <div className="space-y-1.5 rounded-xl border border-sky-400/20 bg-sky-500/5 p-3">
+              <label className="block text-[11px] font-medium text-sky-200">
+                Your GitHub Token (used only for this run, never saved)
+              </label>
+              <input
+                type="password"
+                autoComplete="off"
+                value={githubToken}
+                onChange={(e) => onChangeGithubToken(e.target.value)}
+                placeholder="ghp_... or github_pat_... (needs repo / PR write scope)"
+                className="w-full rounded-lg border border-white/10 bg-slate-950/80 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+              />
+            </div>
+          )}
 
           {error && (
             <div className="rounded-xl border border-rose-500/30 bg-rose-500/15 px-3.5 py-2.5 text-xs text-rose-200">

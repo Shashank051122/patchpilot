@@ -170,6 +170,17 @@ def test_fastapi_run_lifecycle_and_benchmarks(tmp_path: Path) -> None:
         )
         assert bad_url.status_code == 400
 
+        missing_token_pr = client.post(
+            "/api/runs",
+            json={
+                "source_type": "github",
+                "issue_url": "https://github.com/octocat/hello-world/issues/1",
+                "create_pr": True,
+            },
+        )
+        assert missing_token_pr.status_code == 400
+        assert "Token" in missing_token_pr.json()["detail"]
+
     # Reload RunStore from persisted history file
     reloaded = RunStore(benchmark_file=tmp_path / "bench.json")
     assert reloaded.get_run(run_id) is not None

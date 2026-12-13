@@ -36,6 +36,7 @@ export function App() {
   const [liveEvents, setLiveEvents] = useState<AgentEvent[]>([]);
 
   const [issueUrl, setIssueUrl] = useState("");
+  const [githubToken, setGithubToken] = useState("");
   const [preferredProvider, setPreferredProvider] = useState<
     "auto" | "ollama" | "groq" | "gemini"
   >("auto");
@@ -160,6 +161,7 @@ export function App() {
         body: JSON.stringify({
           source_type: "github",
           issue_url: issueUrl.trim(),
+          github_token: createPr && githubToken.trim() ? githubToken.trim() : null,
           preferred_provider: preferredProvider,
           sandbox_mode: sandboxMode,
           use_rag: useRag,
@@ -212,6 +214,8 @@ export function App() {
             <HeroLauncher
               issueUrl={issueUrl}
               onChangeIssueUrl={setIssueUrl}
+              githubToken={githubToken}
+              onChangeGithubToken={setGithubToken}
               preferredProvider={preferredProvider}
               onChangePreferredProvider={setPreferredProvider}
               sandboxMode={sandboxMode}
