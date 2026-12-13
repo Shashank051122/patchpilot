@@ -21,16 +21,17 @@ class LocalSandbox(BaseSandbox):
         effective_timeout = timeout or self.timeout_seconds
         env = os.environ.copy()
         env["PYTHONDONTWRITEBYTECODE"] = "1"
+        env["PYTHONWARNINGS"] = "ignore::DeprecationWarning"
         python_paths = [str(self.workspace_path)]
         src_dir = self.workspace_path / "src"
         if src_dir.is_dir():
             python_paths.insert(0, str(src_dir))
         env["PYTHONPATH"] = os.pathsep.join(python_paths)
 
-        # Ensure `pytest` resolves using the active Python interpreter when needed.
+        # Ensure `pytest` resolves using the active Python interpreter and skips host-only plugins.
         normalized = command.strip()
         if normalized == "pytest" or normalized.startswith("pytest "):
-            normalized = f"{sys.executable} -m {normalized}"
+            normalized = f"{sys.executable} -m {normalized} -p no:asyncio"
 
         proc = await asyncio.create_subprocess_shell(
             normalized,

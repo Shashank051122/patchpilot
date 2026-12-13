@@ -18,10 +18,11 @@ class ProviderFallbackNotice:
 
 
 class LLMRouter:
-    """Routes LLM calls across configured providers (Ollama -> Groq -> Gemini) with fallback."""
+    """Routes LLM calls across configured providers (Ollama -> Groq -> Gemini) with sticky fallback."""
 
     def __init__(self, providers: list[LLMProvider]) -> None:
         self.providers = providers
+        self._deprioritized: set[str] = set()
 
     @classmethod
     def from_settings(
@@ -36,7 +37,7 @@ class LLMRouter:
 
         ollama_url = settings.ollama_base_url.strip()
         if "ollama" in order and not ollama_url:
-            ollama_url = "http://localhost:11434"
+            ollama_url = "http://127.0.0.1:11434"
 
         registry: dict[str, LLMProvider] = {
             "ollama": OllamaProvider(
@@ -57,14 +58,16 @@ class LLMRouter:
 
     def active_providers(self) -> list[LLMProvider]:
         configured = [p for p in self.providers if p.is_configured()]
-        if configured:
-            return configured
+        if not configured:
+            raise LLMProviderError(
+                "No AI providers configured. Start Ollama (`ollama serve`) or set GROQ_API_KEY / GEMINI_API_KEY in .env.",
+                provider="router",
+                retryable=False,
+            )
 
-        raise LLMProviderError(
-            "No AI providers configured. Start Ollama (`ollama serve`) or set GROQ_API_KEY / GEMINI_API_KEY in .env.",
-            provider="router",
-            retryable=False,
-        )
+        healthy = [p for p in configured if p.name not in self._deprioritized]
+        deprioritized = [p for p in configured if p.name in self._deprioritized]
+        return healthy + deprioritized
 
     async def generate(
         self,
@@ -77,9 +80,13 @@ class LLMRouter:
 
         for idx, provider in enumerate(candidates):
             try:
-                return await provider.generate(messages, tools)
+                response = await provider.generate(messages, tools)
+                if provider.name in self._deprioritized:
+                    self._deprioritized.discard(provider.name)
+                return response
             except LLMProviderError as exc:
                 errors.append(f"{provider.name}: {exc}")
+                self._deprioritized.add(provider.name)
                 has_next = idx + 1 < len(candidates)
                 if not exc.retryable or not has_next:
                     raise LLMProviderError(

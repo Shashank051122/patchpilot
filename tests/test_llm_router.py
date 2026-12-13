@@ -60,6 +60,16 @@ async def test_router_falls_back_across_providers() -> None:
     assert notices[0].failed_provider == "ollama"
     assert notices[0].next_provider == "gemini"
 
+    # Subsequent calls in the same run go straight to gemini without retrying ollama first.
+    notices_2: list[ProviderFallbackNotice] = []
+    resp2 = await router.generate(
+        messages=[LLMMessage(role="user", content="Next step")],
+        tools=[],
+        on_fallback=notices_2.append,
+    )
+    assert resp2.provider == "gemini"
+    assert len(notices_2) == 0
+
 
 async def test_router_raises_when_no_providers_configured() -> None:
     router = LLMRouter(

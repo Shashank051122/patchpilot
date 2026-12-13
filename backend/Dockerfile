@@ -18,7 +18,7 @@ COPY examples ./examples
 COPY benchmarks ./benchmarks
 COPY --from=frontend-build /app/frontend/dist ./frontend/dist
 
-RUN pip install --no-cache-dir -e ".[dev]"
+RUN pip install --no-cache-dir -e . && pip install --no-cache-dir pytest
 
 EXPOSE 8000
 CMD ["sh", "-c", "uvicorn app.api.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
