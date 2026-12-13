@@ -158,6 +158,80 @@ async def test_groq_and_gemini_serialization_and_parsing(monkeypatch: pytest.Mon
     assert gemini_resp.tool_calls[0].arguments == {"path": "pricing.py"}
 
 
+async def test_gemini_preserves_thought_signature_and_handles_cross_provider_history(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured_bodies: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        captured_bodies.append(body)
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {
+                                    "functionCall": {
+                                        "name": "read_file",
+                                        "args": {"path": "a.py"},
+                                    },
+                                    "thoughtSignature": "sig_abc_123",
+                                }
+                            ]
+                        }
+                    }
+                ]
+            },
+        )
+
+    real_async_client = httpx.AsyncClient
+
+    class _MockClientFactory:
+        def __call__(self, *args, **kwargs):
+            kwargs["transport"] = httpx.MockTransport(handler)
+            return real_async_client(*args, **kwargs)
+
+    monkeypatch.setattr(httpx, "AsyncClient", _MockClientFactory())
+    gemini = GeminiProvider(api_key="test-gemini")
+
+    # History contains a prior tool call from Groq (no thought_signature) AND one from Gemini (with sig).
+    from app.llm.base import ToolCall
+
+    msgs = [
+        LLMMessage(role="user", content="fix bug"),
+        LLMMessage(
+            role="assistant",
+            tool_calls=[ToolCall(id="groq_1", name="list_files", arguments={})],
+        ),
+        LLMMessage(role="tool", name="list_files", tool_call_id="groq_1", content="a.py"),
+        LLMMessage(
+            role="assistant",
+            tool_calls=[
+                ToolCall(
+                    id="gem_1",
+                    name="search_code",
+                    arguments={"query": "foo"},
+                    thought_signature="sig_prev",
+                )
+            ],
+        ),
+        LLMMessage(role="tool", name="search_code", tool_call_id="gem_1", content="a.py:1: foo"),
+    ]
+    resp = await gemini.generate(msgs, [])
+    assert resp.tool_calls[0].thought_signature == "sig_abc_123"
+
+    contents = captured_bodies[0]["contents"]
+    # Groq call serialized as text (no invalid functionCall without thoughtSignature)
+    assert "text" in contents[1]["parts"][0]
+    assert "functionCall" not in contents[1]["parts"][0]
+    # Gemini call preserved functionCall + thoughtSignature
+    assert contents[3]["parts"][0]["functionCall"]["name"] == "search_code"
+    assert contents[3]["parts"][0]["thoughtSignature"] == "sig_prev"
+
+
 async def test_groq_and_gemini_404_autodiscovery(monkeypatch: pytest.MonkeyPatch) -> None:
     def groq_auto_recover_handler(request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("/models"):

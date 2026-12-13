@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import uuid
 from typing import Any
 
@@ -23,7 +24,7 @@ PREFERRED_GEMINI_MODELS = (
 
 
 class GeminiProvider(LLMProvider):
-    """Google Gemini REST tool-calling provider with automatic model discovery on 404."""
+    """Google Gemini REST tool-calling provider with thoughtSignature & 404 model discovery."""
 
     name = "gemini"
     BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
@@ -47,6 +48,8 @@ class GeminiProvider(LLMProvider):
     ) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
         system_parts: list[dict[str, str]] = []
         contents: list[dict[str, Any]] = []
+        # Track tool_call_ids whose functionCall could not be emitted natively (missing thought_signature).
+        text_fallback_tool_ids: set[str] = set()
 
         for msg in messages:
             if msg.role == "system":
@@ -63,32 +66,58 @@ class GeminiProvider(LLMProvider):
                 if msg.content:
                     parts.append({"text": msg.content})
                 for tc in msg.tool_calls:
-                    parts.append(
-                        {
-                            "functionCall": {
-                                "name": tc.name,
-                                "args": tc.arguments,
+                    if tc.thought_signature:
+                        parts.append(
+                            {
+                                "functionCall": {
+                                    "name": tc.name,
+                                    "args": tc.arguments,
+                                },
+                                "thoughtSignature": tc.thought_signature,
                             }
-                        }
-                    )
+                        )
+                    else:
+                        # Prior tool calls from another provider (Groq/Ollama) lack Gemini's
+                        # thoughtSignature; represent them as plain text so Gemini 3.x accepts them.
+                        text_fallback_tool_ids.add(tc.id)
+                        parts.append(
+                            {
+                                "text": (
+                                    f"[Previous tool call `{tc.name}` with arguments "
+                                    f"{json.dumps(tc.arguments)}]"
+                                )
+                            }
+                        )
                 if parts:
                     contents.append({"role": "model", "parts": parts})
                 continue
 
             if msg.role == "tool":
-                contents.append(
-                    {
-                        "role": "user",
-                        "parts": [
-                            {
-                                "functionResponse": {
-                                    "name": msg.name or "tool",
-                                    "response": {"output": msg.content},
+                if msg.tool_call_id and msg.tool_call_id in text_fallback_tool_ids:
+                    contents.append(
+                        {
+                            "role": "user",
+                            "parts": [
+                                {
+                                    "text": f"[Result from `{msg.name or 'tool'}`]:\n{msg.content}"
                                 }
-                            }
-                        ],
-                    }
-                )
+                            ],
+                        }
+                    )
+                else:
+                    contents.append(
+                        {
+                            "role": "user",
+                            "parts": [
+                                {
+                                    "functionResponse": {
+                                        "name": msg.name or "tool",
+                                        "response": {"output": msg.content},
+                                    }
+                                }
+                            ],
+                        }
+                    )
 
         system_instruction = {"parts": system_parts} if system_parts else None
         return system_instruction, contents
@@ -220,11 +249,13 @@ class GeminiProvider(LLMProvider):
             if "functionCall" in part:
                 fc = part["functionCall"] or {}
                 args = fc.get("args") or {}
+                sig = part.get("thoughtSignature") or part.get("thought_signature")
                 tool_calls.append(
                     ToolCall(
                         id=f"call_{uuid.uuid4().hex[:12]}",
                         name=fc.get("name") or "",
                         arguments=args if isinstance(args, dict) else {},
+                        thought_signature=str(sig) if sig else None,
                     )
                 )
 

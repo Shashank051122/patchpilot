@@ -54,13 +54,12 @@ class AgentLoop:
         return f"{name}:{json.dumps(arguments, sort_keys=True, default=str)}"
 
     @staticmethod
-    def _trim_messages(messages: list[LLMMessage], max_tail: int = 16) -> list[LLMMessage]:
+    def _trim_messages(messages: list[LLMMessage], max_tail: int = 10) -> list[LLMMessage]:
         """Keep system prompt, initial issue prompt, and most recent tool interactions."""
         if len(messages) <= max_tail + 2:
             return messages
         head = messages[:2]
         tail = messages[-max_tail:]
-        # Avoid starting the tail on an orphaned tool message without its assistant call.
         while tail and tail[0].role == "tool":
             tail = tail[1:]
         return head + tail
