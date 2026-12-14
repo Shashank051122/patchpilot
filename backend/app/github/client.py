@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import html
 import re
 from pathlib import Path
 from urllib.parse import urlparse
@@ -72,28 +73,87 @@ class GitHubClient:
             headers["Authorization"] = f"Bearer {self.token}"
         return headers
 
+    @staticmethod
+    def _extract_issue_from_html(
+        page_html: str,
+        ref: GitHubIssueRef,
+        issue_url: str,
+    ) -> GitHubIssueData:
+        title = f"Issue #{ref.issue_number}"
+        og_title = re.search(
+            r'<meta\s+property=["\']og:title["\']\s+content=["\'](.*?)["\']',
+            page_html,
+            re.IGNORECASE | re.DOTALL,
+        )
+        if og_title:
+            raw_title = html.unescape(og_title.group(1)).strip()
+            title = re.sub(r"\s*·\s*Issue\s*#\d+.*$", "", raw_title).strip() or title
+        else:
+            title_tag = re.search(r"<title>(.*?)</title>", page_html, re.IGNORECASE | re.DOTALL)
+            if title_tag:
+                raw_title = html.unescape(title_tag.group(1)).strip()
+                title = re.sub(r"\s*·\s*Issue\s*#\d+.*$", "", raw_title).strip() or title
+
+        body = ""
+        # Try GitHub comment-body container first, then og:description / meta description.
+        comment_match = re.search(
+            r'<td[^>]*class="[^"]*comment-body[^"]*"[^>]*>(.*?)</td>',
+            page_html,
+            re.IGNORECASE | re.DOTALL,
+        )
+        if comment_match:
+            cleaned = re.sub(r"<[^>]+>", " ", comment_match.group(1))
+            body = re.sub(r"\s+", " ", html.unescape(cleaned)).strip()
+        if not body:
+            meta_desc = re.search(
+                r'<meta\s+(?:property=["\']og:description["\']|name=["\']description["\'])\s+content=["\'](.*?)["\']',
+                page_html,
+                re.IGNORECASE | re.DOTALL,
+            )
+            if meta_desc:
+                body = html.unescape(meta_desc.group(1)).strip()
+
+        return GitHubIssueData(
+            owner=ref.owner,
+            repo=ref.repo,
+            issue_number=ref.issue_number,
+            title=title,
+            body=body,
+            html_url=issue_url,
+            clone_url=f"https://github.com/{ref.owner}/{ref.repo}.git",
+            default_branch="main",
+        )
+
     async def fetch_issue(self, issue_url: str) -> GitHubIssueData:
         ref = parse_issue_url(issue_url)
         issue_api = f"{self.API_BASE}/repos/{ref.owner}/{ref.repo}/issues/{ref.issue_number}"
         repo_api = f"{self.API_BASE}/repos/{ref.owner}/{ref.repo}"
 
-        async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
+        async with httpx.AsyncClient(timeout=self.timeout_seconds, follow_redirects=True) as client:
             issue_resp, repo_resp = await asyncio.gather(
                 client.get(issue_api, headers=self._headers()),
                 client.get(repo_api, headers=self._headers()),
             )
 
+            if issue_resp.status_code in {403, 429}:
+                web_url = f"https://github.com/{ref.owner}/{ref.repo}/issues/{ref.issue_number}"
+                web_resp = await client.get(
+                    web_url,
+                    headers={
+                        "Accept": "text/html,application/xhtml+xml",
+                        "User-Agent": "Mozilla/5.0",
+                    },
+                )
+                if web_resp.status_code == 200:
+                    return self._extract_issue_from_html(web_resp.text, ref, web_url)
+
         if issue_resp.status_code >= 400:
             raise RuntimeError(
                 f"GitHub issue lookup failed ({issue_resp.status_code}): {issue_resp.text[:300]}"
             )
-        if repo_resp.status_code >= 400:
-            raise RuntimeError(
-                f"GitHub repo lookup failed ({repo_resp.status_code}): {repo_resp.text[:300]}"
-            )
 
         issue_json = issue_resp.json()
-        repo_json = repo_resp.json()
+        repo_json = repo_resp.json() if repo_resp.status_code < 400 else {}
         return GitHubIssueData(
             owner=ref.owner,
             repo=ref.repo,

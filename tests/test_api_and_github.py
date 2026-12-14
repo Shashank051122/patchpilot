@@ -109,6 +109,36 @@ async def test_github_client_fetch_issue_mocked(monkeypatch: pytest.MonkeyPatch)
     assert issue.clone_url == "https://github.com/acme/app.git"
 
 
+async def test_github_client_falls_back_to_html_on_403_rate_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "api.github.com":
+            return httpx.Response(403, json={"message": "API rate limit exceeded"})
+        return httpx.Response(
+            200,
+            text=(
+                '<html><head>'
+                '<meta property="og:title" content="Fix 100% coupon bug · Issue #1 · acme/app" />'
+                '<meta property="og:description" content="100% coupon returns full price" />'
+                "</head></html>"
+            ),
+        )
+
+    real_client = httpx.AsyncClient
+
+    def mock_client(*args, **kwargs):
+        kwargs["transport"] = httpx.MockTransport(handler)
+        return real_client(*args, **kwargs)
+
+    monkeypatch.setattr(httpx, "AsyncClient", mock_client)
+    gh = GitHubClient()
+    issue = await gh.fetch_issue("https://github.com/acme/app/issues/1")
+    assert issue.title == "Fix 100% coupon bug"
+    assert "100% coupon returns full price" in issue.body
+    assert issue.clone_url == "https://github.com/acme/app.git"
+
+
 def test_fastapi_run_lifecycle_and_benchmarks(tmp_path: Path) -> None:
     store = RunStore(benchmark_file=tmp_path / "bench.json")
     app = create_app(
